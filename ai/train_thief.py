@@ -6,7 +6,7 @@ No window and no keyboard: the agent plays through game.step().
 from environment.game import Game, STATUS_WON, STATUS_CAUGHT, STATUS_EXHAUSTED
 from ai.thief_agent import ThiefAgent
 
-MAX_STEPS = 600      # a game is stopped after this many moves
+MAX_STEPS = 5000     # a game is stopped after this many moves
 
 
 def play_one_game(game, agent, learn=True):
