@@ -12,6 +12,7 @@ Key ideas
   The thief is detected when the thief's tile is inside that set.
 """
 
+from algorithms import astar
 from environment.vault import DIRECTIONS
 
 # ---------------------------------------------------------------------------
@@ -220,16 +221,21 @@ class Guard:
 
     def _chase_step(self, vault):
         """
-        Take one greedy step toward the target.  This is deliberately simple
-        (no path planning), so guards can get stuck behind walls.
-        A* or BFS can replace this later.
+        Take ONE step along the A* path to the target.
+
+        The path is worked out again on every chase step, so it is never out of
+        date when the thief (the target) moves.  A* walks around walls and
+        never goes through locked doors.  If there is no path at all, the
+        guard simply waits where it is.
         """
         if self.target is None or self.target == self.position:
             return
-        best_tile = self._best_neighbour_toward(vault, self.target)
-        if best_tile is not None:
-            self.trail.append(self.position)     # remember how to get back
-            self._move_to(best_tile)
+        path = astar.find_path(vault, self.position, self.target)
+        if path is None:
+            return
+        next_tile = path[1]                  # path[0] is where the guard stands
+        self.trail.append(self.position)     # remember how to get back
+        self._move_to(next_tile)
 
     def _return_step(self):
         """Walk back along the trail we left while chasing."""
@@ -237,20 +243,6 @@ class Guard:
             self._move_to(self.trail.pop())
         else:
             self.mode = MODE_PATROL
-
-    def _best_neighbour_toward(self, vault, target):
-        """Pick the neighbouring tile that gets closest to the target."""
-        best_tile = None
-        best_distance = manhattan_distance(self.position, target)
-        for dx, dy in DIRECTIONS.values():
-            tile = (self.x + dx, self.y + dy)
-            if not vault.is_walkable(tile[0], tile[1]):
-                continue
-            distance = manhattan_distance(tile, target)
-            if distance < best_distance:          # strictly closer only
-                best_distance = distance
-                best_tile = tile
-        return best_tile
 
     def _move_to(self, tile):
         self.facing = (tile[0] - self.x, tile[1] - self.y)

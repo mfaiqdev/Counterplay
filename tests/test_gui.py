@@ -1,0 +1,352 @@
+"""
+Headless GUI tests: every screen is drawn and every button is clicked, using
+Pygame's "dummy" video driver (no window appears).
+"""
+
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pygame
+
+from environment.game import ACTION_WAIT, STATUS_CAUGHT, STATUS_WON
+from environment.mission import MissionSetup
+from gui.app import App
+from gui.screens.ai_vs_ai import AIvsAIScreen
+from gui.screens.algorithm_race import AlgorithmRaceScreen
+from gui.screens.base import MODE_HUMAN_VS_AI, MODE_AI_VS_AI, MODE_RACE
+from gui.screens.help import HelpScreen
+from gui.screens.human_vs_ai import HumanVsAIScreen, PHASE_AI, PHASE_HUMAN
+from gui.screens.main_menu import MainMenuScreen
+from gui.screens.results import ResultsScreen, comparison_rows
+from gui.screens.setup import SetupScreen
+from gui import theme
+from gui.theme import WINDOW_WIDTH, WINDOW_HEIGHT
+
+MODES = {MODE_HUMAN_VS_AI: HumanVsAIScreen, MODE_AI_VS_AI: AIvsAIScreen,
+         MODE_RACE: AlgorithmRaceScreen}
+
+
+class OnlyForTests:
+    """A stand-in controller used to check the plug-in points (tests only)."""
+
+    def choose_action(self, state):
+        return ACTION_WAIT
+
+
+def setUpModule():
+    pygame.init()
+    pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
+
+
+def tearDownModule():
+    theme.clear_font_cache()        # fonts must not be used after quit()
+    pygame.quit()
+
+
+class GuiTest(unittest.TestCase):
+    def setUp(self):
+        self.window = pygame.display.get_surface()
+        self.app = App(self.window)
+
+    # -- helpers -----------------------------------------------------------
+    def frames(self, count=3, dt=0.05):
+        for _ in range(count):
+            self.app.update(dt)
+            self.app.draw()
+
+    def click(self, label):
+        """Click the button with this label on the current screen or pop-up."""
+        screen = self.app.screen
+        popup = getattr(screen, "popup", None)
+        buttons = popup.buttons if popup is not None else screen.buttons
+        for button in buttons:
+            if button.label == label:
+                self.app.handle_event(pygame.event.Event(
+                    pygame.MOUSEBUTTONDOWN, button=1, pos=button.rect.center))
+                self.frames(1)
+                return
+        self.fail(f"no button '{label}' on {type(screen).__name__}: "
+                  f"{[b.label for b in buttons]}")
+
+    def key(self, key, unicode=""):
+        self.app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=key, unicode=unicode))
+        self.frames(1)
+
+    def screen_is(self, kind):
+        self.assertIsInstance(self.app.screen, kind)
+
+
+class TestMenus(GuiTest):
+    def test_main_menu_has_all_entries(self):
+        self.frames()
+        self.assertEqual([b.label for b in self.app.screen.buttons],
+                         ["Human vs AI", "AI vs AI", "Algorithm Race", "How to Play", "Quit"])
+
+    def test_every_mode_goes_setup_then_start_and_back(self):
+        for mode, label in ((MODE_HUMAN_VS_AI, "Human vs AI"), (MODE_AI_VS_AI, "AI vs AI"),
+                            (MODE_RACE, "Algorithm Race")):
+            self.click(label)
+            self.screen_is(SetupScreen)
+            self.click("Back")
+            self.screen_is(MainMenuScreen)
+            self.click(label)
+            self.click("Start")
+            self.screen_is(MODES[mode])
+            self.click("Main Menu")
+            self.screen_is(MainMenuScreen)
+
+    def test_help_and_back_and_quit(self):
+        self.click("How to Play")
+        self.screen_is(HelpScreen)
+        self.click("Back")
+        self.screen_is(MainMenuScreen)
+        self.click("Quit")
+        self.assertFalse(self.app.running)
+
+    def test_keyboard_navigation(self):
+        self.key(pygame.K_DOWN)
+        self.key(pygame.K_RETURN)
+        self.screen_is(SetupScreen)
+        self.assertEqual(self.app.screen.mode, MODE_AI_VS_AI)
+        self.key(pygame.K_ESCAPE)
+        self.screen_is(MainMenuScreen)
+
+
+class TestSetupScreen(GuiTest):
+    def test_choosing_a_seed(self):
+        self.click("Human vs AI")
+        self.assertIsNone(self.app.screen.current_setup().seed)
+        for digit in "202":
+            self.key(getattr(pygame, "K_" + digit), digit)
+        self.assertEqual(self.app.screen.current_setup().seed, 202)
+        self.click("+")
+        self.assertEqual(self.app.screen.current_setup().seed, 203)
+        self.click("-")
+        self.key(pygame.K_BACKSPACE)
+        self.assertEqual(self.app.screen.current_setup().seed, 20)
+        self.click("Start")
+        self.assertEqual(self.app.screen.run.game.vault.seed, 20)
+
+    def test_demo_random_and_disabled_learning_security(self):
+        self.click("AI vs AI")
+        self.click("Random")
+        self.assertIsNotNone(self.app.screen.current_setup().seed)
+        self.click("Demo vault")
+        self.assertIsNone(self.app.screen.current_setup().seed)
+        learning = [b for b in self.app.screen.buttons if b.action == "learning"][0]
+        self.assertFalse(learning.enabled)
+        self.click("Seeded vault")
+        self.assertIsNotNone(self.app.screen.current_setup().seed)
+
+
+class TestCommonModeControls(GuiTest):
+    def test_pause_resume_restart_setup_menu_help(self):
+        for mode, kind in MODES.items():
+            self.app.start_mode(mode, MissionSetup(101))
+            self.click("Pause")
+            self.assertTrue(self.app.screen.paused)
+            self.click("Resume")
+            self.assertIsNone(self.app.screen.popup)
+            self.key(pygame.K_p)
+            self.key(pygame.K_ESCAPE)
+            self.assertFalse(self.app.screen.paused)
+            self.key(pygame.K_ESCAPE)
+            screen = self.app.screen
+            self.click("How to Play")
+            self.click("Back")
+            self.assertIs(self.app.screen, screen)
+            self.click("Restart Mission")
+            self.assertFalse(self.app.screen.paused)
+            self.click("Restart")
+            self.click("Pause")
+            self.click("Change Setup")
+            self.screen_is(SetupScreen)
+            self.assertEqual(self.app.screen.current_setup().seed, 101)
+            self.app.start_mode(mode, MissionSetup())
+            self.click("Setup")
+            self.screen_is(SetupScreen)
+            self.app.start_mode(mode, MissionSetup())
+            self.click("Pause")
+            self.click("Main Menu")
+            self.screen_is(MainMenuScreen)
+
+    def test_glass_brain_and_debug_view_draw(self):
+        for mode in MODES:
+            self.app.start_mode(mode, MissionSetup(202))
+            self.key(pygame.K_g)
+            self.key(pygame.K_F1)
+            self.frames(80)
+            self.assertIsNotNone(self.app.screen.glass.step)
+            self.assertTrue(self.app.screen.glass.step.finished)
+            self.key(pygame.K_g)                      # and off again
+            self.assertIsNone(self.app.screen.glass.step)
+            for renderer in self.app.screen.renderers():
+                self.assertFalse(renderer.explored_tiles)
+
+
+class TestHumanVsAI(GuiTest):
+    def start(self):
+        self.app.start_mode(MODE_HUMAN_VS_AI, MissionSetup())
+        return self.app.screen
+
+    def finish(self, screen, status):
+        screen.run.game.status = status
+        screen.waiting_for_input = False
+        screen._finish_phase()
+        self.frames(30)
+
+    def test_nothing_moves_until_a_key_is_pressed(self):
+        screen = self.start()
+        self.frames(20)
+        self.assertEqual(screen.run.game.tick, 0)
+        self.key(pygame.K_UP)
+        self.frames(5)
+        self.assertGreater(screen.run.game.tick, 0)
+        self.assertGreater(screen.run.game.thief.steps_taken, 0)
+
+    def test_losing_focus_pauses(self):
+        screen = self.start()
+        self.app.handle_event(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+        self.assertTrue(screen.paused)
+
+    def test_full_flow_without_an_ai(self):
+        screen = self.start()
+        self.key(pygame.K_SPACE)
+        self.finish(screen, STATUS_CAUGHT)
+        self.assertEqual(screen.popup.title, "BUSTED")
+        self.click("Continue to AI Turn")
+        self.assertEqual(screen.phase, PHASE_AI)
+        self.frames(20)
+        self.assertEqual(screen.run.game.tick, 0)          # no fake AI play
+        self.click("View Comparison")
+        self.screen_is(ResultsScreen)
+        self.assertIsNone(self.app.screen.ai)
+        self.assertTrue(all(ai == "-" for _l, _h, ai in
+                            comparison_rows(self.app.screen.human, None)))
+        self.click("Replay Same Vault")
+        self.assertEqual(self.app.screen.phase, PHASE_HUMAN)
+
+    def test_win_screen_and_result_buttons(self):
+        screen = self.start()
+        self.finish(screen, STATUS_WON)
+        self.assertEqual(screen.popup.title, "MISSION COMPLETE")
+        self.click("Restart Mission")
+        self.assertIsNone(screen.human_result)
+        for label, kind in (("Change Setup", SetupScreen), ("Main Menu", MainMenuScreen)):
+            self.app.show_results(self.start())
+            self.click(label)
+            self.screen_is(kind)
+
+    def test_restarting_the_ai_turn_keeps_the_human_result(self):
+        screen = self.start()
+        self.finish(screen, STATUS_CAUGHT)
+        self.click("Continue to AI Turn")
+        self.click("Restart")
+        self.assertEqual(screen.phase, PHASE_AI)
+        self.assertEqual(screen.human_result["outcome"], STATUS_CAUGHT)
+
+    def test_connected_controller_plays_the_ai_turn(self):
+        with mock.patch("gui.screens.human_vs_ai.create_thief_controller",
+                        return_value=OnlyForTests()):
+            screen = self.start()
+            self.finish(screen, STATUS_CAUGHT)
+            self.click("Continue to AI Turn")
+            self.frames(2000, 0.1)
+            self.assertTrue(screen.run.over)
+            self.click("View Comparison")
+            self.assertEqual(self.app.screen.ai["ticks"], screen.run.game.tick)
+
+
+class TestAIvsAI(GuiTest):
+    def test_waits_for_agents(self):
+        self.app.start_mode(MODE_AI_VS_AI, MissionSetup(101))
+        run_button = self.app.screen.buttons[0]
+        self.assertEqual((run_button.label, run_button.enabled), ("Run Episode", False))
+        self.frames(20)
+        self.assertEqual(self.app.screen.run.game.tick, 0)
+
+    def test_connected_thief_can_run(self):
+        with mock.patch("gui.screens.ai_vs_ai.create_ai_vs_ai_thief",
+                        return_value=OnlyForTests()):
+            self.app.start_mode(MODE_AI_VS_AI, MissionSetup(101))
+            self.click("Run Episode")
+            self.frames(10, 0.1)
+            self.assertGreater(self.app.screen.run.game.tick, 0)
+            self.click("Stop")
+            tick = self.app.screen.run.game.tick
+            self.frames(5, 0.1)
+            self.assertEqual(self.app.screen.run.game.tick, tick)
+
+
+class TestAlgorithmRace(GuiTest):
+    def start(self):
+        self.app.start_mode(MODE_RACE, MissionSetup(101))
+        return self.app.screen
+
+    def test_four_independent_panels(self):
+        panels = self.start().panels
+        self.assertEqual([p.title for p in panels], ["BFS", "A*", "Greedy", "Learning Thief"])
+        self.assertEqual(len({id(p.run.game) for p in panels}), 4)
+        self.assertEqual(len({id(p.run.game.vault) for p in panels}), 4)
+        states = [p.run.game.get_state() for p in panels]
+        self.assertTrue(all(s == states[0] for s in states))
+        panels[0].run.step(ACTION_WAIT)
+        self.assertEqual(panels[1].run.game.tick, 0)
+        for first in panels:
+            for second in panels:
+                if first is not second:
+                    self.assertFalse(first.rect.colliderect(second.rect))
+
+    def test_no_numbers_before_anything_runs(self):
+        for panel in self.start().panels:
+            self.assertEqual(panel.numbers(), ("-", "-", "-", "-"))
+
+    def test_preview_fills_only_the_classical_panels(self):
+        screen = self.start()
+        self.click("Preview Routes")
+        for panel in screen.panels[:3]:
+            self.assertNotIn("-", panel.numbers())
+            self.assertTrue(panel.renderer.path_tiles)
+        self.assertEqual(screen.panels[3].numbers(), ("-", "-", "-", "-"))
+        self.click("Restart")
+        self.assertEqual(screen.panels[0].numbers(), ("-", "-", "-", "-"))
+
+    def test_race_runs_connected_controllers_only(self):
+        def only_bfs(name, setup):
+            return OnlyForTests() if name == "bfs" else None
+        with mock.patch("ai.controllers.create_race_controller", only_bfs):
+            screen = self.start()
+            self.click("Start Race")
+            self.frames(10, 0.1)
+            ticks = [p.run.game.tick for p in screen.panels]
+            self.assertGreater(ticks[0], 0)
+            self.assertEqual(ticks[1:], [0, 0, 0])
+
+
+class TestDemoTool(GuiTest):
+    def test_guard_demo_still_installs_and_draws(self):
+        """tools/guard_pathfinding_demo.py patches the game; keep it working."""
+        from environment.game import Game
+        from environment.security import Guard
+        from gui.renderer import Renderer
+        from tools import guard_pathfinding_demo as demo
+        saved = (Guard._chase_step, Renderer._draw_guards, Renderer.draw_view, Game.reset)
+        try:
+            demo.install(scenario=True)
+            self.app.start_mode(MODE_HUMAN_VS_AI, MissionSetup())
+            self.key(pygame.K_SPACE)
+            self.frames(20, 0.1)
+            self.app.start_mode(MODE_HUMAN_VS_AI, MissionSetup(101))
+            self.frames(3)
+        finally:
+            Guard._chase_step, Renderer._draw_guards, Renderer.draw_view, Game.reset = saved
+
+
+if __name__ == "__main__":
+    unittest.main()
