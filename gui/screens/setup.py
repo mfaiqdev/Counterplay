@@ -1,14 +1,22 @@
-"""setup.py - Choose the vault and the security opponent before a mission."""
+"""
+setup.py - Choose the vault and the security opponent before a mission.
+
+In "AI vs AI" there is nothing to choose for security: that mode is always
+Learning Thief against Learning Security, so the panel only shows its state.
+"""
 
 import pygame
 
+from ai.controllers import create_security_controller
 from environment.game import Game
-from environment.mission import MissionSetup, SECURITY_SCRIPTED
+from environment.mission import MissionSetup, SECURITY_SCRIPTED, SECURITY_LEARNING
 from environment.seeds import random_seed, split_of_seed
 from gui.renderer import Renderer
-from gui.screens.base import Screen, MODE_TITLES
+from gui.screens.base import Screen, MODE_TITLES, MODE_AI_VS_AI
 from gui.theme import COLORS, get_font, draw_text
-from gui.widgets import Button, draw_background, draw_panel, draw_lines
+from gui.widgets import (
+    Button, AWAITING, draw_background, draw_panel, draw_lines, draw_placeholder,
+)
 
 MAX_SEED_DIGITS = 9
 
@@ -20,7 +28,8 @@ class SetupScreen(Screen):
         setup = setup or MissionSetup()
         self.use_seed = setup.seed is not None
         self.seed_text = "101" if setup.seed is None else str(setup.seed)
-        self.security = setup.security
+        # AI vs AI always means learning security; the other modes use the choice.
+        self.security = SECURITY_LEARNING if mode == MODE_AI_VS_AI else setup.security
         self._build_preview()
         self._build_buttons()
         self.selected = len(self.buttons) - 2          # "Start"
@@ -44,14 +53,18 @@ class SetupScreen(Screen):
             Button("Random", "random", (348, 150, 100, 44)),
             Button("-", "seed_down", (48, 230, 44, 44)),
             Button("+", "seed_up", (240, 230, 44, 44)),
-            Button("Scripted security", "scripted", (48, 360, 400, 44),
-                   active=self.security == SECURITY_SCRIPTED),
-            Button("Learning security  (not yet available)", "learning",
-                   (48, 414, 400, 44), enabled=False),
             Button("Start", "start", (48, 580, 400, 52),
                    enabled=self.renderer is not None, font_size=19),
             Button("Back", "back", (48, 642, 400, 44)),
         ]
+        if self.mode != MODE_AI_VS_AI:
+            # Put the security choice just before "Start" and "Back".
+            self.buttons[-2:-2] = [
+                Button("Scripted security", "scripted", (48, 360, 400, 44),
+                       active=self.security == SECURITY_SCRIPTED),
+                Button("Learning security  (not yet available)", "learning",
+                       (48, 414, 400, 44), enabled=False),
+            ]
 
     # -- input -------------------------------------------------------------
     def handle_event(self, event):
@@ -118,11 +131,23 @@ class SetupScreen(Screen):
         draw_lines(surface, pygame.Rect(300, 236, 150, 40),
                    ["Type a number", "to set the seed"], line_height=17)
 
-        draw_panel(surface, (32, 322, 432, 180), "Security opponent")
-        draw_lines(surface, pygame.Rect(48, 468, 400, 30),
-                   ["Guards and cameras follow their built-in rules."])
+        self._draw_security(surface)
         self.draw_buttons(surface)
         self._draw_preview(surface)
+
+    def _draw_security(self, surface):
+        draw_panel(surface, (32, 322, 432, 180), "Security opponent")
+        if self.mode != MODE_AI_VS_AI:
+            draw_lines(surface, pygame.Rect(48, 468, 400, 30),
+                       ["Guards and cameras follow their built-in rules."])
+            return
+        if create_security_controller(self.current_setup()) is None:
+            draw_placeholder(surface, pygame.Rect(48, 360, 400, 96),
+                             "Learning Security: " + AWAITING,
+                             "Built-in guard and camera rules apply for now")
+        else:
+            draw_lines(surface, pygame.Rect(48, 360, 400, 30), ["Learning Security"],
+                       COLORS["text"])
 
     def _draw_preview(self, surface):
         area = draw_panel(surface, (480, 112, 784, 574), "Vault preview",

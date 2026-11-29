@@ -78,10 +78,18 @@ class AIvsAIScreen(ModeScreen):
             self.running = False
             self._make_buttons()
 
+    def matchup_text(self):
+        """The header line.  It says plainly which side is not connected yet."""
+        text = "Learning Thief vs Learning Security"
+        if self.run.controller is None:
+            return text + "  |  " + AWAITING
+        if self.security_controller is None:
+            return text + "  |  Security: built-in rules for now"
+        return text
+
     def draw(self, surface):
         connected = self.run.controller is not None
-        self.draw_header(surface, "Learning Thief vs Learning Security"
-                         + ("" if connected else "  |  " + AWAITING))
+        self.draw_header(surface, self.matchup_text())
         self.draw_buttons(surface)
         self.renderer.draw_view(surface, MAP_RECT)
         if not connected:

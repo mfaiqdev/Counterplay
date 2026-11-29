@@ -18,8 +18,8 @@ OBJECTIVE = [
     "4.  Run to the EXIT.",
 ]
 CONTROLS = [
-    "W A S D / Arrows - move the thief",
-    "Space - stand still",
+    "W A S D / Arrows - move (Human vs AI)",
+    "Space - stand still (Human vs AI)",
     "P or Esc - pause          R - restart",
     "G - GlassBrain on / off: watch A* plan",
     "F1 - show detection tiles          F11 - fullscreen",

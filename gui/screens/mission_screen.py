@@ -19,6 +19,7 @@ class ModeScreen(Screen):
 
     keyboard_menu = False     # the arrow keys are used for playing
     mode = None
+    pause_message = "Simulation paused."
 
     def __init__(self, app, setup):
         super().__init__(app)
@@ -62,7 +63,7 @@ class ModeScreen(Screen):
             "PAUSED",
             [("Resume", "resume"), ("Restart Mission", "restart"), ("How to Play", "help"),
              ("Change Setup", "setup"), ("Main Menu", "menu")],
-            subtitle="The facility waits for you.")
+            subtitle=self.pause_message)
 
     def resume(self):
         self.paused = False

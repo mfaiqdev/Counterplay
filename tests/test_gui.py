@@ -15,7 +15,7 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame
 
 from environment.game import ACTION_WAIT, STATUS_CAUGHT, STATUS_WON
-from environment.mission import MissionSetup
+from environment.mission import MissionSetup, SECURITY_SCRIPTED, SECURITY_LEARNING
 from gui.app import App
 from gui.screens.ai_vs_ai import AIvsAIScreen
 from gui.screens.algorithm_race import AlgorithmRaceScreen
@@ -134,7 +134,7 @@ class TestSetupScreen(GuiTest):
         self.assertEqual(self.app.screen.run.game.vault.seed, 20)
 
     def test_demo_random_and_disabled_learning_security(self):
-        self.click("AI vs AI")
+        self.click("Human vs AI")
         self.click("Random")
         self.assertIsNotNone(self.app.screen.current_setup().seed)
         self.click("Demo vault")
@@ -143,6 +143,48 @@ class TestSetupScreen(GuiTest):
         self.assertFalse(learning.enabled)
         self.click("Seeded vault")
         self.assertIsNotNone(self.app.screen.current_setup().seed)
+
+
+class TestSecurityChoicePerMode(GuiTest):
+    def open_setup(self, label):
+        self.app.show_main_menu()
+        self.click(label)
+        return self.app.screen
+
+    def labels(self):
+        return [button.label for button in self.app.screen.buttons]
+
+    def test_ai_vs_ai_offers_no_security_choice(self):
+        screen = self.open_setup("AI vs AI")
+        self.assertFalse([label for label in self.labels() if "ecurity" in label])
+        self.assertEqual(screen.current_setup().security, SECURITY_LEARNING)
+        self.app.draw()
+        self.click("Start")
+        self.app.draw()
+        self.click("Setup")                       # coming back keeps it that way
+        self.assertNotIn("Scripted security", self.labels())
+
+    def test_other_modes_keep_the_scripted_choice(self):
+        for mode in ("Human vs AI", "Algorithm Race"):
+            screen = self.open_setup(mode)
+            self.assertIn("Scripted security", self.labels())
+            self.assertEqual(screen.current_setup().security, SECURITY_SCRIPTED)
+
+    def test_ai_vs_ai_header_names_the_missing_side(self):
+        self.open_setup("AI vs AI")
+        self.click("Start")
+        screen = self.app.screen
+        self.assertIn("Awaiting AI Integration", screen.matchup_text())
+        screen.run.controller = OnlyForTests()
+        self.assertIn("built-in rules", screen.matchup_text())
+
+    def test_only_the_human_mode_talks_to_a_player_when_paused(self):
+        for mode, expected in (("Human vs AI", "The facility waits for you."),
+                               ("AI vs AI", "Simulation paused."),
+                               ("Algorithm Race", "Simulation paused.")):
+            self.open_setup(mode)
+            self.click("Start")
+            self.assertEqual(self.app.screen.pause_message, expected)
 
 
 class TestCommonModeControls(GuiTest):

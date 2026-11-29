@@ -48,6 +48,7 @@ MOVE_KEYS = {
 
 class HumanVsAIScreen(ModeScreen):
     mode = MODE_HUMAN_VS_AI
+    pause_message = "The facility waits for you."
 
     def __init__(self, app, setup):
         super().__init__(app, setup)
