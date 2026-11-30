@@ -133,12 +133,15 @@ Changing the generator changes the vaults, so retrain afterwards.
 ## Training the Q-learning thief
 
 ```
-python -m ai.train_thief
+python -m ai.train_thief                                   # demo vault
+python -m ai.train_thief --seed 101 --episodes 500         # one vault
+python -m ai.train_thief --split train --vaults 50         # many training vaults
+python -m ai.train_thief --evaluate thief_q_table.pkl --split test --vaults 20 --episodes 100
 ```
 
-It trains on the demo vault, prints a progress line every 100 games and saves
-`thief_q_table.pkl`. A game is stopped after 5000 steps; with the current energy
-settings a thief runs out of energy before that.
+A game is cut off after 5000 steps and counted as `timeout`. With the current
+energy settings a thief runs out of energy before that, so such games end as
+`out of energy`.
 
 ## Learned heuristic
 
