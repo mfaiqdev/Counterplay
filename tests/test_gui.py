@@ -379,7 +379,7 @@ class TestDemoTool(GuiTest):
         from environment.security import Guard
         from gui.renderer import Renderer
         from tools import guard_pathfinding_demo as demo
-        saved = (Guard._chase_step, Renderer._draw_guards, Renderer.draw, Game.reset)
+        saved = (Guard._chase_step, Renderer._draw_guards, Renderer.draw_view, Game.reset)
         try:
             demo.install(scenario=True)
             self.app.start_mode(MODE_HUMAN_VS_AI, MissionSetup())
@@ -388,7 +388,7 @@ class TestDemoTool(GuiTest):
             self.app.start_mode(MODE_HUMAN_VS_AI, MissionSetup(101))
             self.frames(3)
         finally:
-            Guard._chase_step, Renderer._draw_guards, Renderer.draw, Game.reset = saved
+            Guard._chase_step, Renderer._draw_guards, Renderer.draw_view, Game.reset = saved
 
 
 if __name__ == "__main__":
