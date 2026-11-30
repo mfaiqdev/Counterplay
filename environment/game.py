@@ -42,6 +42,10 @@ STATUS_PLAYING = "playing"
 STATUS_WON = "won"
 STATUS_CAUGHT = "caught"
 STATUS_EXHAUSTED = "exhausted"
+STATUS_TIMEOUT = "timeout"       # a training / simulation step limit was reached
+
+# Safety cutoff for games played by a computer (training and simulation)
+MAX_EPISODE_STEPS = 5000
 
 # Alert levels
 ALERT_CALM = 0
@@ -86,22 +90,32 @@ EVENT_NEED_LOOT = "need_loot"
 EVENT_ESCAPED = "escaped"
 EVENT_CAUGHT = "caught"
 EVENT_EXHAUSTED = "exhausted"
+EVENT_TIMEOUT = "timeout"
 
 
 class Game:
     """One heist. Create it, then call step() again and again."""
 
-    def __init__(self, with_security=True):
+    def __init__(self, with_security=True, seed=None):
         # with_security=False gives an empty facility (handy for unit tests)
+        # seed=None plays the fixed demo vault; a number plays a generated one
         self.with_security = with_security
+        self.seed = seed
         self.reset()
 
     # ------------------------------------------------------------------
     # Starting over
     # ------------------------------------------------------------------
-    def reset(self):
-        """Build a fresh level and return the starting state."""
-        self.vault = Vault()
+    def reset(self, seed=None):
+        """
+        Build a fresh level and return the starting state.
+
+        reset()          the same vault as before
+        reset(seed=202)  switch to the generated vault with seed 202
+        """
+        if seed is not None:
+            self.seed = seed
+        self.vault = Vault(seed=self.seed)
         self.thief = Thief(*self.vault.start)
         self.security = SecuritySystem(self.vault, enabled=self.with_security)
 
@@ -115,6 +129,7 @@ class Game:
 
         self._seen_by_camera_before = False
         self._seen_by_guard_before = False
+        self.seen_now = False            # is the thief seen on this tick?
         return self.get_state()
 
     # ------------------------------------------------------------------
@@ -123,6 +138,7 @@ class Game:
     def get_state(self):
         """Return everything an agent could want to know, as plain data."""
         return {
+            "seed": self.vault.seed,
             "tick": self.tick,
             "status": self.status,
             "alert_level": self.alert_level,
@@ -153,6 +169,16 @@ class Game:
 
     def is_over(self):
         return self.status != STATUS_PLAYING
+
+    def mark_timeout(self):
+        """
+        End a game that is still running because a step limit was reached.
+        Training loops call this so the episode is counted as "timeout"
+        instead of being left as "playing".  A finished game is not changed.
+        """
+        if not self.is_over():
+            self.status = STATUS_TIMEOUT
+            self.events = [EVENT_TIMEOUT]
 
     # ------------------------------------------------------------------
     # Doing one step
@@ -295,6 +321,7 @@ class Game:
             reward += REWARD_SPOTTED
         self._seen_by_camera_before = seen_by_camera
         self._seen_by_guard_before = seen_by_guard
+        self.seen_now = seen_by_camera or seen_by_guard
 
         self._update_alert(seen_by_camera or seen_by_guard)
         return reward
