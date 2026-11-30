@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -44,15 +45,16 @@ class TestMissionRun(unittest.TestCase):
         setup = MissionSetup(seed=202)
         self.assertEqual(MissionRun(setup).game.get_state(), MissionRun(setup).game.get_state())
 
+    @mock.patch("environment.session.MAX_EPISODE_STEPS", 50)   # small limit, same rule
     def test_controller_is_cut_off_at_the_limit(self):
         run = MissionRun(MissionSetup(), Stander())
         run.game.security.guards.clear()
         run.game.security.cameras.clear()
         run.log = EventLog(run.game)
-        for _ in range(700):
+        for _ in range(70):
             run.controller_step()
         self.assertEqual(run.game.status, STATUS_TIMEOUT)
-        self.assertEqual(run.game.tick, 600)
+        self.assertEqual(run.game.tick, 50)
         self.assertEqual(run.controller_notes(), ["standing"])
 
     def test_no_controller_means_nothing_happens(self):

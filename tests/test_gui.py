@@ -293,13 +293,14 @@ class TestHumanVsAI(GuiTest):
         self.assertEqual(screen.phase, PHASE_AI)
         self.assertEqual(screen.human_result["outcome"], STATUS_CAUGHT)
 
+    @mock.patch("environment.session.MAX_EPISODE_STEPS", 50)   # keep the test short
     def test_connected_controller_plays_the_ai_turn(self):
         with mock.patch("gui.screens.human_vs_ai.create_thief_controller",
                         return_value=OnlyForTests()):
             screen = self.start()
             self.finish(screen, STATUS_CAUGHT)
             self.click("Continue to AI Turn")
-            self.frames(2000, 0.1)
+            self.frames(100, 0.1)
             self.assertTrue(screen.run.over)
             self.click("View Comparison")
             self.assertEqual(self.app.screen.ai["ticks"], screen.run.game.tick)

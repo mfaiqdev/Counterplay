@@ -139,7 +139,9 @@ python -m ai.train_thief --split train --vaults 50         # many training vault
 python -m ai.train_thief --evaluate thief_q_table.pkl --split test --vaults 20 --episodes 100
 ```
 
-A game is cut off after 600 steps and counted as `timeout`.
+A game is cut off after 5000 steps and counted as `timeout`. With the current
+energy settings a thief runs out of energy before that, so such games end as
+`out of energy`.
 
 ## Learned heuristic
 

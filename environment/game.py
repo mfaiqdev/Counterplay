@@ -45,7 +45,7 @@ STATUS_EXHAUSTED = "exhausted"
 STATUS_TIMEOUT = "timeout"       # a training / simulation step limit was reached
 
 # Safety cutoff for games played by a computer (training and simulation)
-MAX_EPISODE_STEPS = 600
+MAX_EPISODE_STEPS = 5000
 
 # Alert levels
 ALERT_CALM = 0

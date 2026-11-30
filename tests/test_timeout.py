@@ -1,17 +1,19 @@
-"""Tests for the 600-step limit and the "timeout" outcome."""
+"""Tests for the 5000-step limit and the "timeout" outcome."""
 
 import contextlib
 import io
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ai import train_thief
 from ai.thief_agent import ThiefAgent
 from environment.game import (
-    Game, ACTION_WAIT, STATUS_TIMEOUT, STATUS_PLAYING, STATUS_CAUGHT, MAX_EPISODE_STEPS,
+    Game, ACTION_WAIT, STATUS_TIMEOUT, STATUS_PLAYING, STATUS_CAUGHT, STATUS_EXHAUSTED,
+    MAX_EPISODE_STEPS,
 )
 
 
@@ -35,16 +37,23 @@ def quiet_game():
 
 
 class TestTimeout(unittest.TestCase):
-    def test_limit_is_600(self):
-        self.assertEqual(train_thief.MAX_STEPS, 600)
-        self.assertEqual(MAX_EPISODE_STEPS, 600)
+    def test_limit_is_5000(self):
+        self.assertEqual(train_thief.MAX_STEPS, 5000)
+        self.assertEqual(MAX_EPISODE_STEPS, 5000)
 
+    def test_energy_runs_out_before_the_limit(self):
+        game, agent = quiet_game(), Waiter()
+        _reward, status = train_thief.play_one_game(game, agent)
+        self.assertEqual(status, STATUS_EXHAUSTED)
+        self.assertLess(game.tick, MAX_EPISODE_STEPS)
+
+    @mock.patch.object(train_thief, "MAX_STEPS", 50)    # small limit, same rule
     def test_long_game_is_recorded_as_timeout(self):
         game, agent = quiet_game(), Waiter()
         _reward, status = train_thief.play_one_game(game, agent)
         self.assertEqual(status, STATUS_TIMEOUT)
         self.assertTrue(game.is_over())
-        self.assertEqual(game.tick, 600)
+        self.assertEqual(game.tick, 50)
         # truncated, not finished: learning still looks at the next state
         self.assertFalse(agent.done_flags[-1])
 

@@ -17,7 +17,7 @@ from environment.game import (
 from environment.seeds import seeds_for_split, split_of_seed, SPLITS, SPLIT_TRAIN
 from ai.thief_agent import ThiefAgent
 
-MAX_STEPS = MAX_EPISODE_STEPS      # a game is stopped after this many moves (600)
+MAX_STEPS = MAX_EPISODE_STEPS      # a game is stopped after this many moves (5000)
 
 # Every way a game can end
 OUTCOMES = (STATUS_WON, STATUS_CAUGHT, STATUS_EXHAUSTED, STATUS_TIMEOUT)
