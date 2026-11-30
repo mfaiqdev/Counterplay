@@ -15,10 +15,9 @@ class TestSecurityState(unittest.TestCase):
         self.game = Game()
 
     def test_nothing_is_known_at_the_start(self):
-        zone, alert, cameras, doors, loot = get_security_state(self.game)
+        zone, alert, doors, loot = get_security_state(self.game)
         self.assertEqual(zone, ZONE_UNKNOWN)
         self.assertEqual(alert, ALERT_CALM)
-        self.assertEqual(cameras, len(self.game.security.cameras))
         self.assertEqual(doors, len(self.game.vault.locked_door_positions()))
         self.assertEqual(loot, LOOT_UNKNOWN)
 

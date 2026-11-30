@@ -2,9 +2,9 @@
 security_state.py - What the Security AI can observe.
 
 The Q-learning table needs the situation as one small, fixed value, so we
-describe it with a tuple of five numbers:
+describe it with a tuple of four numbers:
 
-    (zone, alert, cameras, doors, loot_distance)
+    (zone, alert, doors, loot_distance)
 
 Security does NOT know where the thief really is.  It only knows where the
 thief was last SEEN (game.last_known_pos).
@@ -62,7 +62,6 @@ def get_security_state(game):
     return (
         get_zone(game),
         game.alert_level,
-        len(game.security.cameras),             # active cameras
         len(game.vault.locked_door_positions()),  # doors still locked
         get_loot_distance(game),
     )
@@ -70,7 +69,7 @@ def get_security_state(game):
 
 def describe_state(state):
     """The tuple in words, for printing."""
-    zone, alert, cameras, doors, loot_distance = state
+    zone, alert, doors, loot_distance = state
     return (f"zone: {ZONE_NAMES[zone]}, alert: {ALERT_NAMES[alert]}, "
-            f"cameras: {cameras}, locked doors: {doors}, "
+            f"locked doors: {doors}, "
             f"loot: {LOOT_NAMES[loot_distance]}")
