@@ -449,6 +449,13 @@ class Renderer:
         self._draw_alert_frame(screen, rect)
         if show_messages:
             self._draw_toasts(screen, rect)
+        self.draw(screen.subsurface(rect))
+
+    def draw(self, map_area):
+        """
+        Extra drawing on top of the finished map.  The normal game adds nothing;
+        tools/guard_pathfinding_demo.py wraps this to write its label.
+        """
 
     def _draw_map(self):
         surface = self.map_surface

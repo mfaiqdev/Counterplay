@@ -6,16 +6,15 @@ Run from the project folder:
 
     python tools/guard_pathfinding_demo.py                         normal game, BFS guards
     python tools/guard_pathfinding_demo.py --scenario              the "hide behind a wall" test
-                                       (choose Human vs AI, Demo vault)
     python tools/guard_pathfinding_demo.py --scenario --original   the same test, built-in guards
     python tools/guard_pathfinding_demo.py --scenario --algorithm astar
                                        choose the search: bfs, dfs, greedy or astar
 
 What is different from the normal game (python main.py)?
 --------------------------------------------------------
-    built-in guards   Since A* was added to environment/security.py, the
-                      built-in guards walk around walls too.  (They used to
-                      step greedily toward the target and get stuck.)
+    built-in guards   A chasing guard only steps to a neighbouring tile that
+                      is closer to its target.  When a wall is in the way, no
+                      neighbour is closer, so the guard gets stuck.
     search guards     A chasing guard asks our search (BFS by default) for a
                       path to its target and takes the first step, so it walks
                       AROUND walls through the doorways.  The planned path is
@@ -29,7 +28,8 @@ The --scenario test
 Every mission starts with the thief hiding in the start room at (7, 12) and
 the hallway guard at (10, 8), already chasing the thief.  A wall is between
 them.  Press SPACE once to start, then just watch:
-    * every guard walks around through the doorways and catches you
+    * built-in guard: walks left, gets stuck against the wall at (7, 8)
+    * BFS / A* guard: walks around through the doorways and catches you
 In this test both kinds of guard are made more patient (they give up after
 80 ticks instead of 10) so there is time to watch them try.
 
@@ -56,8 +56,7 @@ from algorithms import BY_KEY
 from environment import security
 from environment.game import Game
 from environment.security import Guard, MODE_CHASE
-from gui.renderer import Renderer, TILE_SIZE
-from gui.theme import get_font, draw_text
+from gui.renderer import Renderer, get_font, draw_text, TILE_SIZE
 
 SEARCH = BY_KEY["bfs"]                      # the algorithm the guards will use
 
@@ -90,10 +89,8 @@ def chase_step_with_search(guard, vault):
 def add_scenario_to(original_reset):
     """Wrap Game.reset so every new mission starts in the test situation."""
 
-    def reset_with_scenario(game, seed=None):
-        original_reset(game, seed)
-        if game.vault.seed is not None:       # the scenario needs the demo vault
-            return game.get_state()
+    def reset_with_scenario(game):
+        original_reset(game)
         game.thief.x, game.thief.y = SCENARIO_THIEF
         if game.security.guards:
             guard = game.security.guards[0]
@@ -130,11 +127,10 @@ def add_path_drawing_to(original_draw_guards):
 def add_label_to(original_draw, text):
     """Wrap Renderer.draw so a small label says which guards are running."""
 
-    def draw_with_label(renderer, screen, rect, show_messages=True):
-        original_draw(renderer, screen, rect, show_messages)
-        draw_text(screen, text, get_font(14, True), LABEL_COLOR,
-                  (rect[0] + 8, rect[1] + rect[3] - 6), anchor="bottomleft",
-                  max_width=rect[2] - 16)
+    def draw_with_label(renderer, screen):
+        original_draw(renderer, screen)
+        draw_text(screen, text, get_font(16, True), LABEL_COLOR,
+                  (12, screen.get_height() - 10), anchor="bottomleft")
 
     return draw_with_label
 
@@ -147,7 +143,7 @@ def install(scenario=False, original=False, algorithm="bfs"):
     global SEARCH
     SEARCH = BY_KEY[algorithm]
     if original:
-        label = "Guards: built-in A* chasing"
+        label = "Guards: built-in 'step closer' rule"
     else:
         Guard._chase_step = chase_step_with_search
         Renderer._draw_guards = add_path_drawing_to(Renderer._draw_guards)
@@ -158,7 +154,7 @@ def install(scenario=False, original=False, algorithm="bfs"):
         security.GUARD_GIVE_UP_TICKS = SCENARIO_GIVE_UP_TICKS
         label += "   |   scenario: press SPACE once, then watch"
 
-    Renderer.draw_view = add_label_to(Renderer.draw_view, label)
+    Renderer.draw = add_label_to(Renderer.draw, label)
     return label
 
 

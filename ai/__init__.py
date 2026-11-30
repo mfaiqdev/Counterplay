@@ -3,7 +3,7 @@ ai package - the learning agents.
 
     q_learning.py      tabular Q-learning table
     thief_agent.py     Thief AI (state key + choose / learn)
-    train_thief.py     training and evaluation of the thief
+    train_thief.py     training of the thief
     controllers.py     where agents are plugged into the game screens
     security_agent.py  Security AI   (placeholder)
     training.py        shared training loop   (placeholder)

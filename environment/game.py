@@ -173,8 +173,9 @@ class Game:
     def mark_timeout(self):
         """
         End a game that is still running because a step limit was reached.
-        Training loops call this so the episode is counted as "timeout"
-        instead of being left as "playing".  A finished game is not changed.
+        Whoever runs the game with a step limit calls this, so it is recorded as
+        "timeout" instead of being left as "playing".  A finished game is not
+        changed.
         """
         if not self.is_over():
             self.status = STATUS_TIMEOUT
